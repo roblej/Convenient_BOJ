@@ -176,6 +176,7 @@
       autoCloseBrackets: { pairs: '()[]{}\'\'""', explode: '' },
       theme: settings.editorTheme === 'dark' ? 'cboj-dark' : 'cboj-light',
       extraKeys: {
+        'Cmd-Left': 'goLineStartSmart',
         Tab: (c) => {
           if (c.somethingSelected()) { c.indentSelection('add'); return; }
           if (useTabs()) { c.replaceSelection('\t', 'end'); return; }
