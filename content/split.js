@@ -959,7 +959,7 @@
         pypy: ['PyPy 없음', 'PyPy', 'PyPy3는', 'PyPy'],
       }[kind] || ['C/C++ 컴파일러 없음', 'gcc/g++', 'C/C++은', 'gcc'];
       text = `● Wandbox (${missing[0]})`; cls = 'remote';
-      title = `내 PC에 ${missing[1]}가 없어서 ${missing[2]} Wandbox(온라인)에서 실행해요. 도우미 설치 스크립트(install.bat)를 다시 실행하면 ${missing[3]}를 설치할 수 있어요.`;
+      title = `내 PC에 ${missing[1]}가 없어서 ${missing[2]} Wandbox(온라인)에서 실행해요. 설치 방법에서 필요한 ${missing[3]} 설치를 확인해요.`;
     } else {
       text = '● Wandbox'; cls = 'remote';
       title = '내 PC 실행 도우미가 설치되지 않아 Wandbox(온라인)에서 실행해요. 누르면 다시 확인하고, 그래도 없으면 설치 방법을 열어요.';
@@ -1145,7 +1145,7 @@
     if (m.type === 'compiled') {
       if (!m.ok) {
         if (m.cmd) termAppend(line('cmd', '$ ' + m.cmd));
-        if (m.code === 'nocompiler') termAppend(line('err', `✘ ${m.message} 도우미 설치 스크립트(install.bat)를 다시 실행하면 설치할 수 있어요.`));
+        if (m.code === 'nocompiler') termAppend(line('err', `✘ ${m.message} 컴파일러를 설치한 뒤 다시 실행해요.`));
         else termAppend(line('err', '✘ 컴파일 에러'), block('컴파일러 메시지', String(m.message || '').trimEnd(), 'err'));
         return;
       }

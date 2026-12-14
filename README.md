@@ -34,13 +34,31 @@
 
 ### 업데이트
 새 ZIP을 받아 **같은 폴더에 덮어쓴 뒤**, `chrome://extensions` 에서 Convenient BOJ의 새로고침(↻)을 누르고 백준 탭도 새로고침해 주세요. 작성하던 코드와 설정은 그대로 남아요.
-내 PC 실행 도우미를 쓰고 있다면 `host\install.bat` 도 다시 실행해 주세요. (이미 설치된 것은 건너뛰고 새로 생긴 것만 물어봐요)
+내 PC 실행 도우미를 쓰고 있다면 설치 스크립트도 다시 실행해 주세요. macOS는 `host/install_mac.sh`, Windows는 `host/install.bat` 을 사용해요.
 
 <a id="2단계-내-pc에서-실행-진짜-터미널-선택"></a>
+<a id="내-pc-실행-도우미"></a>
 
-## 내 PC 실행 도우미 (선택, Windows)
+## 내 PC 실행 도우미 (선택, macOS Apple Silicon / Windows)
 
 코드를 **내 PC에서** 컴파일·실행하고, VS Code처럼 실행 중에 입력을 주고받는 **진짜 터미널**을 쓰고 싶을 때 설치해요. 설치하지 않으면 지금처럼 Wandbox에서 실행돼요.
+
+### macOS Apple Silicon
+
+1. 도우미 파일을 준비해요.
+   - **ZIP으로 설치했다면**: 압축을 푼 폴더 안의 `host` 폴더를 써요.
+   - **웹 스토어로 설치했다면**: 팝업의 **[도우미 받기]**를 누르거나 [Convenient_BOJ-helper.zip](https://github.com/gaudium1257/Convenient_BOJ/releases/latest/download/Convenient_BOJ-helper.zip) 을 받아 압축을 풀어요.
+2. 터미널에서 해당 폴더로 이동해 `sh install_mac.sh` 를 실행해요.
+3. 백준 문제 탭을 새로고침하면 터미널 탭 오른쪽 위가 **● 내 PC** 로 바뀌어요.
+
+- 설치는 현재 macOS 사용자 계정에만 적용돼요. 관리자 권한이나 Homebrew는 필요하지 않아요.
+- Python 3가 필요해요. 설치 스크립트는 Python을 포함한 추가 도구를 설치하지 않아요.
+- Java 실행은 선택 사항이에요. `JAVA_HOME`, `/usr/libexec/java_home`, Apple Silicon·Intel Homebrew의 설치 경로에서 JDK를 찾아요. JDK 11 이상은 Java 8 또는 11 대상에 `--release` 를 사용해요. Homebrew를 쓴다면 `brew install openjdk@21` 로 JDK를 설치할 수 있어요.
+- 지우려면 같은 폴더에서 `sh uninstall_mac.sh` 를 실행해요. Python, JDK, 컴파일러는 제거하지 않아요.
+
+<a id="내-pc-실행-도우미-선택-windows"></a>
+
+### Windows
 
 1. 도우미 파일을 준비해요.
    - **ZIP으로 설치했다면**: 압축을 푼 폴더 안의 `host` 폴더를 쓰면 돼요.

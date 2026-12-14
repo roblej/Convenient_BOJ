@@ -29,6 +29,11 @@ import time
 
 VERSION = '1.3.0'
 IS_WIN = os.name == 'nt'
+IS_MAC = sys.platform == 'darwin'
+MAC_DEFAULT_PATH = (
+    '/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:'
+    '/usr/bin:/bin:/usr/sbin:/sbin'
+)
 NO_WINDOW = 0x08000000 if IS_WIN else 0  # CREATE_NO_WINDOW: 콘솔 창이 뜨지 않게
 OUT_LIMIT = 2_000_000                    # 실시간 출력 최대 바이트 (넘으면 종료)
 BATCH_OUT_LIMIT = 200_000                # 예제 채점 결과 하나당 최대 문자 수
@@ -57,9 +62,71 @@ def read_message():
 
 
 # ───────── 컴파일러 찾기 ─────────
+def _mac_java_home():
+    """macOS의 JAVA_HOME, java_home, Homebrew에서 실제 JDK를 찾아 반환한다."""
+    candidates = []
+    if os.environ.get('JAVA_HOME'):
+        candidates.append(os.environ['JAVA_HOME'])
+
+    java_home = '/usr/libexec/java_home'
+    if os.path.isfile(java_home):
+        for args in (['-V', '-a', 'arm64'], ['-V']):
+            try:
+                result = subprocess.run([java_home] + args, capture_output=True, timeout=10)
+                listing = (result.stderr or result.stdout).decode('utf-8', 'replace')
+                for line in listing.splitlines():
+                    match = re.search(r'(/[^\r\n]+)$', line.strip())
+                    if match:
+                        candidates.append(match.group(1))
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+
+    for base in ('/opt/homebrew/opt', '/usr/local/opt'):
+        if os.path.isdir(base):
+            brew_jdks = [name for name in os.listdir(base) if name == 'openjdk' or name.startswith('openjdk@')]
+            brew_jdks.sort(key=_homebrew_jdk_rank, reverse=True)
+            for name in brew_jdks:
+                candidates.append(os.path.join(base, name, 'libexec', 'openjdk.jdk', 'Contents', 'Home'))
+
+    for base in ('/Library/Java/JavaVirtualMachines', os.path.expanduser('~/Library/Java/JavaVirtualMachines')):
+        if os.path.isdir(base):
+            for name in sorted(os.listdir(base), reverse=True):
+                candidates.append(os.path.join(base, name, 'Contents', 'Home'))
+
+    seen = set()
+    for home in candidates:
+        home = os.path.realpath(os.path.expanduser(home.strip()))
+        if home in seen:
+            continue
+        seen.add(home)
+        java = os.path.join(home, 'bin', 'java')
+        javac = os.path.join(home, 'bin', 'javac')
+        if os.path.isfile(java) and os.access(java, os.X_OK) and os.path.isfile(javac) and os.access(javac, os.X_OK):
+            return home
+    return None
+
+
+def _homebrew_jdk_rank(name):
+    """Prefer the current unversioned Homebrew formula, then the highest versioned JDK."""
+    if name == 'openjdk':
+        return 10_000
+    match = re.search(r'^openjdk@(\d+)$', name)
+    return int(match.group(1)) if match else -1
+
+
+MAC_JAVA_HOME = _mac_java_home() if IS_MAC else None
+
+
 def _search_path():
     """크롬이 켜진 뒤에 gcc를 설치해도 찾을 수 있게 레지스트리의 PATH와 흔한 설치 위치까지 본다."""
     dirs = os.environ.get('PATH', '').split(os.pathsep)
+    if IS_MAC:
+        # Chrome launched from Finder/Dock receives a short GUI PATH. Include common
+        # Apple Silicon and Intel Homebrew locations plus rustup's per-user tools.
+        dirs = MAC_DEFAULT_PATH.split(os.pathsep) + dirs
+        dirs.append(os.path.join(os.path.expanduser('~'), '.cargo', 'bin'))
+        if MAC_JAVA_HOME:
+            dirs.insert(0, os.path.join(MAC_JAVA_HOME, 'bin'))
     if IS_WIN:
         try:
             import winreg
@@ -125,6 +192,12 @@ SEARCH_PATH = _search_path()
 
 
 def find_tool(name):
+    if IS_MAC and name in ('java', 'javac'):
+        if MAC_JAVA_HOME:
+            path = os.path.join(MAC_JAVA_HOME, 'bin', name)
+            return path if os.path.isfile(path) and os.access(path, os.X_OK) else None
+        # /usr/bin/java is an Apple launcher stub, not an installed JDK.
+        return None
     return shutil.which(name, path=SEARCH_PATH)
 
 
@@ -132,7 +205,8 @@ def tool_version(path):
     if not path:
         return None
     try:
-        r = subprocess.run([path, '--version'], capture_output=True, timeout=10, creationflags=NO_WINDOW)
+        version_flag = '-version' if IS_MAC and os.path.basename(path) == 'javac' else '--version'
+        r = subprocess.run([path, version_flag], capture_output=True, timeout=10, creationflags=NO_WINDOW)
         return (r.stdout or r.stderr).decode('utf-8', 'replace').splitlines()[0].strip()
     except Exception:  # noqa: BLE001
         return None
@@ -206,7 +280,10 @@ JAVAC_MAJOR = javac_major(VERSIONS['javac'])
 def child_env():
     env = dict(os.environ)
     extra = [os.path.dirname(p) for p in TOOLS.values() if p]
-    env['PATH'] = os.pathsep.join(extra + [env.get('PATH', '')])
+    inherited_path = env.get('PATH', '')
+    if IS_MAC:
+        inherited_path = os.pathsep.join((SEARCH_PATH, inherited_path or MAC_DEFAULT_PATH))
+    env['PATH'] = os.pathsep.join(extra + [inherited_path])
     env['PYTHONIOENCODING'] = 'utf-8'
     env['PYTHONUTF8'] = '1'
     return env

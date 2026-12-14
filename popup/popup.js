@@ -128,10 +128,10 @@
       runnerState.append('● 내 PC', Object.assign(document.createElement('small'), { textContent: parts.join(' · ') }));
     } else {
       runnerState.className = 'runner-state off';
-      // 도우미 ZIP 바로 받기 + 설치 방법 (압축 풀고 install.bat 더블클릭)
+      // 도우미 ZIP 바로 받기 + 운영체제별 설치 방법
       const get = Object.assign(document.createElement('a'), {
         href: LINKS.helperZip, target: '_blank', textContent: '도우미 받기',
-        title: '내 PC 실행 도우미(Windows) ZIP 내려받기 → 압축을 풀고 install.bat 더블클릭',
+        title: '내 PC 실행 도우미 ZIP 내려받기. macOS는 install_mac.sh, Windows는 install.bat 실행',
       });
       const how = Object.assign(document.createElement('a'), { href: LINKS.helperGuide, target: '_blank', textContent: '설치 방법' });
       const links = Object.assign(document.createElement('span'), { className: 'runner-links' });

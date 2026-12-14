@@ -25,7 +25,7 @@ globalThis.CBOJ_TEMPLATES = Object.freeze({
 
 // 내 PC 실행 도우미 안내·내려받기 주소 (웹 스토어로 설치한 사람은 도우미 ZIP을 따로 받는다)
 globalThis.CBOJ_LINKS = Object.freeze({
-  helperGuide: 'https://github.com/gaudium1257/Convenient_BOJ#내-pc-실행-도우미-선택-windows',
+  helperGuide: 'https://github.com/gaudium1257/Convenient_BOJ#내-pc-실행-도우미',
   helperZip: 'https://github.com/gaudium1257/Convenient_BOJ/releases/latest/download/Convenient_BOJ-helper.zip',
 });
 
