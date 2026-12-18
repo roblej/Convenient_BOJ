@@ -7,6 +7,7 @@ globalThis.CBOJ_DEFAULTS = Object.freeze({
   templates: {}, // 사용자가 바꾼 기본 코드 { cpp, c, java, py } (비어 있으면 아래 기본값)
   autocomplete: true, // 입력하면서 자동완성 목록 띄우기 (Ctrl+Space는 항상 가능)
   timerAutoStart: false, // 분할 화면을 열면 풀이 타이머 자동 시작
+  waitBaekjoonHub: true, // 맞았을 때 백준허브가 GitHub에 업로드할 때까지 제출/채점 탭을 열어 둔다
 });
 
 // 언어별 기본 코드. $0 은 처음 커서가 놓일 자리.

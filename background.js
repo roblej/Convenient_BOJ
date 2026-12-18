@@ -172,34 +172,53 @@ async function run({ lang, code, stdin }) {
 // B에서 제출하면(채점 현황으로 넘어가면) A 탭으로 돌아오고,
 // B는 뒤에서 채점 결과를 읽어 A에 전달한 뒤 채점이 끝나면 닫는다.
 const SESSION_KEY = 'cbojSubmitTab';
+const WAITING_TABS_KEY = 'cbojWaitingTabs';
+let subQueue = Promise.resolve();
+const withSub = (fn) => (subQueue = subQueue.then(fn, fn));
 const getSub = async () => (await chrome.storage.session.get(SESSION_KEY))[SESSION_KEY] || null;
 const setSub = (v) => (v ? chrome.storage.session.set({ [SESSION_KEY]: v }) : chrome.storage.session.remove(SESSION_KEY));
+const getWaitingTabs = async () => {
+  const v = (await chrome.storage.session.get(WAITING_TABS_KEY))[WAITING_TABS_KEY];
+  return Array.isArray(v) ? v : [];
+};
+const setWaitingTabs = (ids) => (ids.length
+  ? chrome.storage.session.set({ [WAITING_TABS_KEY]: ids })
+  : chrome.storage.session.remove(WAITING_TABS_KEY));
 
-async function openSubmit(msg, sender) {
-  const old = await getSub();
-  if (old) {
-    await setSub(null); // 이전 탭이 닫혀도 '닫혔어요' 알림이 가지 않게 먼저 지운다
-    try { await chrome.tabs.remove(old.tabId); } catch { /* 이미 닫힘 */ }
-  }
-  // sender.tab.url은 tabs 권한이 없으면 비어 있을 수 있어서, 보낸 쪽이 알려 준 주소를 검사해 쓴다.
-  const origin = ['https://acmicpc.net', 'https://www.acmicpc.net'].includes(msg.origin) ? msg.origin : 'https://www.acmicpc.net';
-  if (!/^\d+$/.test(String(msg.pid))) return { ok: false, error: 'bad problem id' };
-  const tab = await chrome.tabs.create({
-    url: `${origin}/submit/${msg.pid}`,
-    windowId: sender.tab.windowId,
-    index: sender.tab.index + 1,
-    openerTabId: sender.tab.id,
-    active: true,
+function openSubmit(msg, sender) {
+  return withSub(async () => {
+    const old = await getSub();
+    if (old) {
+      await setSub(null); // 이전 탭이 닫혀도 '닫혔어요' 알림이 가지 않게 먼저 지운다
+      if (old.judged) {
+        // 채점 결과를 이미 받은 뒤면 백준허브 업로드 중일 수 있으니 탭을 닫지 않고 따로 추적한다.
+        const waiting = await getWaitingTabs();
+        if (!waiting.includes(old.tabId)) await setWaitingTabs([...waiting, old.tabId]);
+      } else {
+        try { await chrome.tabs.remove(old.tabId); } catch { /* 이미 닫힘 */ }
+      }
+    }
+    // sender.tab.url은 tabs 권한이 없으면 비어 있을 수 있어서, 보낸 쪽이 알려 준 주소를 검사해 쓴다.
+    const origin = ['https://acmicpc.net', 'https://www.acmicpc.net'].includes(msg.origin) ? msg.origin : 'https://www.acmicpc.net';
+    if (!/^\d+$/.test(String(msg.pid))) return { ok: false, error: 'bad problem id' };
+    const tab = await chrome.tabs.create({
+      url: `${origin}/submit/${msg.pid}`,
+      windowId: sender.tab.windowId,
+      index: sender.tab.index + 1,
+      openerTabId: sender.tab.id,
+      active: true,
+    });
+    await setSub({
+      tabId: tab.id,
+      pid: String(msg.pid),
+      token: msg.token,
+      originTabId: sender.tab.id,
+      originWinId: sender.tab.windowId,
+      submitted: false,
+      judged: false,
+    });
+    return { ok: true };
   });
-  await setSub({
-    tabId: tab.id,
-    pid: String(msg.pid),
-    token: msg.token,
-    originTabId: sender.tab.id,
-    originWinId: sender.tab.windowId,
-    submitted: false,
-  });
-  return { ok: true };
 }
 
 async function isSubmitWindow(sender) {
@@ -212,29 +231,63 @@ async function focusOrigin(s) {
   try { await chrome.windows.update(s.originWinId, { focused: true }); } catch { /* A 창이 닫힘 */ }
 }
 
-async function onSubmitted(sender) {
-  const s = await getSub();
-  if (!s || sender.tab.id !== s.tabId || s.submitted) return { ok: true };
-  await setSub({ ...s, submitted: true });
-  await focusOrigin(s);
-  return { ok: true };
+function onSubmitted(sender) {
+  return withSub(async () => {
+    const s = await getSub();
+    if (!s || sender.tab.id !== s.tabId || s.submitted) return { ok: true };
+    await setSub({ ...s, submitted: true });
+    await focusOrigin(s);
+    return { ok: true };
+  });
 }
 
-async function onJudgeDone(sender) {
-  const s = await getSub();
-  if (!s || sender.tab.id !== s.tabId) return { ok: true };
-  await setSub(null);
-  setTimeout(() => { chrome.tabs.remove(s.tabId).catch(() => {}); }, 1200);
-  return { ok: true };
+function onJudgeWaiting(sender) {
+  return withSub(async () => {
+    const s = await getSub();
+    if (s && sender.tab && sender.tab.id === s.tabId) await setSub({ ...s, judged: true });
+    return { ok: true };
+  });
+}
+
+function onJudgeDone(sender) {
+  return withSub(async () => {
+    const tabId = sender && sender.tab ? sender.tab.id : null;
+    if (tabId == null) return { ok: true };
+    const s = await getSub();
+    let matched = false;
+    if (s && tabId === s.tabId) {
+      await setSub(null);
+      matched = true;
+    }
+    const waiting = await getWaitingTabs();
+    if (waiting.includes(tabId)) {
+      await setWaitingTabs(waiting.filter((id) => id !== tabId));
+      matched = true;
+    }
+    if (!matched) return { ok: true };
+    setTimeout(() => { chrome.tabs.remove(tabId).catch(() => {}); }, 1200);
+    return { ok: true };
+  });
 }
 
 // 채점이 끝나기 전에 사용자가 제출 탭을 닫은 경우 A에 알려 준다.
-chrome.tabs.onRemoved.addListener(async (tabId) => {
+chrome.tabs.onRemoved.addListener((tabId) => withSub(async () => {
+  const waiting = await getWaitingTabs();
+  if (waiting.includes(tabId)) await setWaitingTabs(waiting.filter((id) => id !== tabId));
   const s = await getSub();
   if (!s || s.tabId !== tabId) return;
+  // 채점 결과를 이미 받은 뒤(백준허브 업로드 대기 중) 사용자가 직접 닫으면 결과 카드를 건드리지 않는다.
+  if (s.judged) {
+    await setSub(null);
+    const { cbojJudge } = await chrome.storage.local.get('cbojJudge');
+    if (cbojJudge && cbojJudge.token === s.token && (cbojJudge.bxh === 'waiting' || cbojJudge.bxh === 'uploading')) {
+      await chrome.storage.local.set({ cbojJudge: { ...cbojJudge, bxh: 'closed' } });
+    }
+    return;
+  }
   await setSub(null);
   chrome.storage.local.set({ cbojJudge: { token: s.token, stage: s.submitted ? 'closed' : 'cancelled' } });
-});
+}));
 
 // ───────── 내 PC 실행 도우미 연결 ─────────
 // 분할 화면(콘텐츠 스크립트)과 PC 도우미(host/cboj_host.py) 사이에서 메시지를 그대로 전달한다.
@@ -284,6 +337,7 @@ const HANDLERS = {
   'cboj:open-submit': openSubmit,
   'cboj:is-submit-window': async (_msg, sender) => ({ ok: true, isSubmitWindow: await isSubmitWindow(sender) }),
   'cboj:submitted': (_msg, sender) => onSubmitted(sender),
+  'cboj:judge-waiting': (_msg, sender) => onJudgeWaiting(sender),
   'cboj:judge-done': (_msg, sender) => onJudgeDone(sender),
 };
 

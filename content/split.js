@@ -1231,6 +1231,8 @@
   // 진짜 제출 페이지를 작은 창으로 열어 코드·언어를 채워 두고 [제출]은 사용자가 직접 누른다.
   // 결과는 그 창의 채점 현황 페이지(content/status.js)가 storage로 알려 준다.
   let submitToken = null;
+  let solvedToken = null;
+  let solvedTime = null;
 
   function setCard(kind, title, sub, extra) {
     const c = ui.card;
@@ -1257,6 +1259,8 @@
     saveDraft(false);
     const token = Math.random().toString(36).slice(2);
     submitToken = token;
+    solvedToken = null;
+    solvedTime = null;
     setCard('pending', '제출 탭을 여는 중…', `${PID}번 · ${currentLang().name}`);
     setStatus('제출 대기', 'busy');
     // 코드를 먼저 저장한 뒤, 백그라운드에 제출 탭(B)을 열어 달라고 한다.
@@ -1302,8 +1306,32 @@
       j.time ? h('span', { text: `시간 ${j.time}` }) : null,
       j.id ? h('a', { href: `/source/${j.id}`, target: '_blank', text: '코드 보기' }) : null));
     if (done && j.key === 'ac') {
-      const t = onSolved(); // 타이머를 멈추고 풀이 시간을 남긴다
-      if (t != null) ui.card.lastChild.append(h('span', { class: 'solved-time', text: `⏱ 풀이 시간 ${fmtTime(t)}` }));
+      // 같은 제출의 결과가 여러 번 갱신돼도 타이머는 한 번만 멈춘다
+      if (solvedToken !== j.token) {
+        solvedToken = j.token;
+        solvedTime = onSolved(); // 타이머를 멈추고 풀이 시간을 남긴다
+      }
+      if (solvedTime != null) ui.card.lastChild.append(h('span', { class: 'solved-time', text: `⏱ 풀이 시간 ${fmtTime(solvedTime)}` }));
+    }
+    if (done && j.bxh && j.bxh !== 'none') {
+      const text = {
+        waiting: '백준허브 업로드 대기 중…',
+        uploading: '백준허브로 GitHub에 업로드 중…',
+        done: '✓ 백준허브 GitHub 업로드 완료',
+        failed: '⚠ 백준허브 업로드에 실패했어요',
+        closed: '제출 탭이 닫혀 백준허브 업로드 확인이 중단됐어요',
+        timeout: '백준허브 업로드 확인 시간이 지나 제출 탭을 닫아요',
+      }[j.bxh];
+      if (text) {
+        const cls = 'cboj-bxh' + (j.bxh === 'done' ? ' ok' : j.bxh === 'failed' ? ' err' : '');
+        const bxh = h('div', { class: cls, text });
+        if (j.bxh === 'done' && j.bxhUrl && /^https:\/\/github\.com\//.test(j.bxhUrl)) {
+          bxh.append(' ', h('a', {
+            class: 'cboj-bxh-link', href: j.bxhUrl, target: '_blank', rel: 'noopener', text: 'GitHub에서 보기 →',
+          }));
+        }
+        ui.card.append(bxh);
+      }
     }
     setStatus(done ? j.text : '채점 중…', done ? (j.key === 'ac' ? 'ok' : 'err') : 'busy');
   }
